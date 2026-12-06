@@ -8,6 +8,7 @@ export const LAKE = { x: 86, z: -58, r: 40 };
 export const CAMPFIRE = { x: -62, z: 58 };
 export const TOWN_R = 50;               // flat town radius
 export const PLAZA = { x: 0, z: -4 };   // fountain / plaza centre
+export const GARDEN = { x: -74, z: -30 }; // Blossom Garden for couples
 
 // Dirt paths from town into nature (polylines)
 export const PATHS = [
@@ -15,6 +16,7 @@ export const PATHS = [
   [[-16, 14], [-36, 34], [-56, 52]],                 // to the campfire
   [[22, 22], [48, 52], [40, 96], [0, 112], [-30, 92]], // forest loop
   [[-30, 92], [-50, 66]],
+  [[-24, -2], [-48, -6], [-63, -24]],             // to the Blossom Garden
 ];
 
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -58,6 +60,7 @@ function baseHeight(x, z) {
   );
 }
 const CAMP_Y = baseHeight(CAMPFIRE.x, CAMPFIRE.z) * smooth(TOWN_R, TOWN_R + 30, Math.hypot(CAMPFIRE.x, CAMPFIRE.z));
+const GARDEN_Y = baseHeight(GARDEN.x, GARDEN.z) * smooth(TOWN_R, TOWN_R + 30, Math.hypot(GARDEN.x, GARDEN.z));
 
 // Ground height anywhere in the world
 export function height(x, z) {
@@ -68,6 +71,8 @@ export function height(x, z) {
   // gentle flat clearing for the campfire
   const dc = Math.hypot(x - CAMPFIRE.x, z - CAMPFIRE.z);
   y = lerp(CAMP_Y, y, smooth(8, 18, dc));
+  const dg = Math.hypot(x - GARDEN.x, z - GARDEN.z);
+  y = lerp(GARDEN_Y, y, smooth(15, 26, dg));
   // lake: raise the rim a little, then carve a bowl
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
   y = lerp(y, Math.max(y, 0.4), smooth(LAKE.r + 14, LAKE.r, dl));

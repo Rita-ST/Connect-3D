@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  WORLD, WATER_Y, LAKE, CAMPFIRE, TOWN_R, PLAZA, PATHS, height, pathDist, rng, smooth, lerp,
+  WORLD, WATER_Y, LAKE, CAMPFIRE, GARDEN, TOWN_R, PLAZA, PATHS, height, pathDist, rng, smooth, lerp,
   woodTexture, stoneTexture, textTexture, cloudTexture, labelSprite, mat,
 } from './util.js';
 import { Fire, Smoke } from './fx.js';
@@ -78,7 +78,7 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
   const C = {
     grass1: new THREE.Color('#5f9140'), grass2: new THREE.Color('#8fb456'), dry: new THREE.Color('#b5ad5e'),
     lawn: new THREE.Color('#79a84a'), path: new THREE.Color('#ad8d63'), sand: new THREE.Color('#d9c89c'),
-    bed: new THREE.Color('#1f5a86'), rock: new THREE.Color('#857d72'), snow: new THREE.Color('#f4f3ef'),
+    blossom: new THREE.Color('#e2a3b8'), bed: new THREE.Color('#1f5a86'), rock: new THREE.Color('#857d72'), snow: new THREE.Color('#f4f3ef'),
   };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -96,6 +96,8 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
       c.lerp(C.sand, smooth(WATER_Y + 1.1, WATER_Y + 0.2, y));
       c.lerp(C.bed, smooth(WATER_Y - 0.2, WATER_Y - 1.5, y));
     }
+    const dg = Math.hypot(x - GARDEN.x, z - GARDEN.z);
+    c.lerp(C.blossom, smooth(15, 5, dg) * 0.5 * (0.7 + 0.3 * n));
     c.lerp(C.rock, smooth(16, 30, y));
     c.lerp(C.snow, smooth(48, 60, y));
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
@@ -122,6 +124,7 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
     if (r < TOWN_R + 6 + pad || r > 190) return false;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3 + pad) return false;
     if (Math.hypot(x - CAMPFIRE.x, z - CAMPFIRE.z) < 9 + pad) return false;
+    if (Math.hypot(x - GARDEN.x, z - GARDEN.z) < 17 + pad) return false;
     if (pathDist(x, z) < 3.2 + pad) return false;
     return height(x, z) < 26;
   };
@@ -712,6 +715,123 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
     },
   });
 
+  // ---- Blossom Garden (for couples) ---------------------------------------------
+  const gy = height(GARDEN.x, GARDEN.z);
+  const garden = new THREE.Group();
+  garden.position.set(GARDEN.x, gy, GARDEN.z);
+  scene.add(garden);
+  const toGarden = Math.atan2(PLAZA.x - GARDEN.x, PLAZA.z - GARDEN.z); // garden "front" faces the town
+  garden.rotation.y = toGarden;
+  const pinkGlow = new THREE.MeshStandardMaterial({ color: '#ffd6e6', emissive: '#ff6fa8', emissiveIntensity: 1.6 });
+  lampMats.push(pinkGlow);
+  // cherry blossom trees in a ring
+  const blossomCols = ['#f7b6cf', '#f29bbd', '#ffd1e0', '#f6a5c4'];
+  const bTrunk = mat('#4a2f2a');
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.35;
+    if (Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.45) continue; // keep the entrance open
+    const r = 11 + (i % 2) * 1.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 2.6, 7).translate(0, 1.3, 0), bTrunk);
+    trunk.rotation.z = (R() - 0.5) * 0.25;
+    tree.add(trunk);
+    for (let k = 0; k < 5; k++) {
+      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(1 + R() * 0.6, 1),
+        new THREE.MeshStandardMaterial({ color: blossomCols[(i + k) % 4], roughness: 0.8, flatShading: true }));
+      blob.position.set((R() - 0.5) * 2.4, 3 + R() * 1.4, (R() - 0.5) * 2.4);
+      tree.add(blob);
+    }
+    tree.position.set(x, 0, z);
+    tree.scale.setScalar(1 + R() * 0.25);
+    garden.add(tree);
+  }
+  // glowing heart arch at the entrance
+  const heart = (s) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -1.0 * s);
+    sh.bezierCurveTo(-1.6 * s, 0.0, -1.0 * s, 1.15 * s, 0, 0.55 * s);
+    sh.bezierCurveTo(1.0 * s, 1.15 * s, 1.6 * s, 0.0, 0, -1.0 * s);
+    return sh;
+  };
+  const outer = heart(2.4), inner = heart(1.95);
+  outer.holes.push(new THREE.Path(inner.getPoints(40)));
+  const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.35, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2 }), pinkGlow);
+  arch.position.set(0, 2.55, 13.2);
+  garden.add(arch);
+  const gsign = labelSprite('Blossom Garden', 1.4);
+  gsign.position.set(0, 5.8, 13.4);
+  garden.add(gsign);
+  // pink lanterns on low posts
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const x = Math.cos(a) * 6.5, z = Math.sin(a) * 6.5;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.4, 6).translate(0, 0.7, 0), lampDark);
+    post.position.set(x, 0, z);
+    const lan = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), pinkGlow);
+    lan.position.set(x, 1.55, z);
+    garden.add(post, lan);
+  }
+  const gLight = new THREE.PointLight(0xff7fb4, 10, 18, 1.6);
+  gLight.position.set(0, 3, 0);
+  garden.add(gLight);
+  lampMats.push({ light: gLight });
+  // loveseat under a little canopy, facing the arch
+  const seatMat = mat('#f4f0ea');
+  const cushion = mat('#e98aa9');
+  const love = new THREE.Group();
+  const lb = new THREE.Mesh(new THREE.BoxGeometry(2, 0.4, 0.8), cushion); lb.position.y = 0.45;
+  const lbk = new THREE.Mesh(new THREE.BoxGeometry(2, 0.7, 0.15), seatMat); lbk.position.set(0, 0.9, -0.38);
+  const lh = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 8, 20), pinkGlow); lh.position.set(0, 1.12, -0.3);
+  const legs = [-0.9, 0.9].map((x) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.7), seatMat); l.position.set(x, 0.22, 0); return l; });
+  love.add(lb, lbk, lh, ...legs);
+  const canopyPosts = [[-1.4, -0.7], [1.4, -0.7], [-1.4, 0.7], [1.4, 0.7]].map(([x, z]) => {
+    const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6).translate(0, 1.3, 0), seatMat);
+    pp.position.set(x, 0, z);
+    return pp;
+  });
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.1, 0.9, 4, 1, true), new THREE.MeshStandardMaterial({ color: '#ffd9e6', side: THREE.DoubleSide, roughness: 0.9 }));
+  canopy.position.y = 3.05; canopy.rotation.y = Math.PI / 4; canopy.scale.z = 0.6;
+  love.add(...canopyPosts, canopy);
+  love.position.set(0, 0, -2.5);
+  garden.add(love);
+  // a small heart-shaped flower bed in the middle
+  const bed = new THREE.Mesh(new THREE.ShapeGeometry(heart(1.3)).rotateX(-Math.PI / 2), mat('#d94c7f'));
+  bed.position.set(0, 0.05, 3.2);
+  garden.add(bed);
+  shadowAll(garden);
+  garden.updateMatrixWorld(true);
+  const gw = (x, z) => garden.localToWorld(new THREE.Vector3(x, 0, z));
+  const loveW = gw(0, -2.5), archW = gw(0, 13.2);
+  colliders.boxes.push({ minX: loveW.x - 1.1, maxX: loveW.x + 1.1, minZ: loveW.z - 1.1, maxZ: loveW.z + 1.1 });
+  garden.children.forEach((ch) => {
+    if (ch.isGroup && ch !== love && ch.children.length > 3) {
+      const w = ch.getWorldPosition(new THREE.Vector3());
+      colliders.circles.push({ x: w.x, z: w.z, r: 0.5 });
+    }
+  });
+  const loveSeat = gw(0, -2.25);
+  interact.push({
+    x: gw(0, -1.1).x, z: gw(0, -1.1).z, r: 1.8, label: () => 'Sit on the loveseat',
+    act: () => hooks.sit({ x: loveSeat.x, z: loveSeat.z, y: gy + 0.68, face: toGarden }),
+  });
+  interact.push({
+    x: archW.x, z: archW.z, r: 2.2, label: () => 'Walk under the heart arch',
+    act: () => { hooks.hearts(new THREE.Vector3(archW.x, gy + 2.6, archW.z)); hooks.audio?.chime(); hooks.toast('Hearts float up from the arch.'); },
+  });
+  // falling petals
+  const nPet = mobile ? 120 : 260;
+  const petPos = new Float32Array(nPet * 3), petV = [];
+  for (let i = 0; i < nPet; i++) {
+    const a = R() * Math.PI * 2, r = R() * 14;
+    petPos[i * 3] = GARDEN.x + Math.cos(a) * r; petPos[i * 3 + 1] = gy + R() * 6; petPos[i * 3 + 2] = GARDEN.z + Math.sin(a) * r;
+    petV.push({ p: R() * 6, s: 0.4 + R() * 0.5 });
+  }
+  const petGeo = new THREE.BufferGeometry();
+  petGeo.setAttribute('position', new THREE.BufferAttribute(petPos, 3));
+  const petals = new THREE.Points(petGeo, new THREE.PointsMaterial({ color: '#ffc2d8', size: 0.16, transparent: true, opacity: 0.95 }));
+  petals.frustumCulled = false;
+  scene.add(petals);
+
   // ---- Clouds -------------------------------------------------------------------
   const cloudTex = cloudTexture();
   const clouds = [];
@@ -799,6 +919,19 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
     });
     if (mode === 'energy') beams.forEach((b, i) => { b.rotation.z = Math.sin(t * 0.8 + i * 1.7) * 0.45; b.rotation.x = Math.cos(t * 0.6 + i) * 0.3; });
     homeRoof.visible = !insideHome(playerPos.x, playerPos.z);
+    // petals drift down and loop
+    for (let i = 0; i < nPet; i++) {
+      const v = petV[i];
+      petPos[i * 3 + 1] -= v.s * dt;
+      petPos[i * 3] += Math.sin(t * 0.8 + v.p) * dt * 0.4;
+      petPos[i * 3 + 2] += Math.cos(t * 0.6 + v.p) * dt * 0.3 + dt * 0.15;
+      if (petPos[i * 3 + 1] < gy) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 13;
+        petPos[i * 3] = GARDEN.x + Math.cos(a) * r; petPos[i * 3 + 1] = gy + 5 + Math.random() * 2; petPos[i * 3 + 2] = GARDEN.z + Math.sin(a) * r;
+      }
+    }
+    petGeo.attributes.position.needsUpdate = true;
+    pinkGlow.emissiveIntensity = (mode === 'calm' ? 1.6 : 0.9) + Math.sin(t * 1.4) * 0.25;
   }
 
   return {

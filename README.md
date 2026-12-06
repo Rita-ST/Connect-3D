@@ -10,6 +10,7 @@ This is the **first prototype**: one player, running in the browser on laptop an
 - **Lumen Plaza**: a big mall-like building with entrances for Talk rooms, Concert hall, Support circles and Hangouts (they open when multiplayer arrives).
 - **Cozy town**: warm wooden houses with lit windows and chimney smoke, a fountain, benches and string lights.
 - **Your home**: walk in. Fireplace, sofa, rug, books and a lamp. The roof lifts away when you're inside.
+- **Blossom Garden** (for couples): pink cherry trees, a glowing heart arch, falling petals and a loveseat for two.
 - **Nature**: hills, forests in autumn colours, a lake you can swim in, a campfire you can light and sit at.
 - **Friendly animals**: deer, rabbits, foxes and ducks. They come closer when you're calm and you can pet them. Stand still and a robin may land on your head.
 - **Demo visitors**: three labelled characters so the world doesn't feel empty. They are not real people.

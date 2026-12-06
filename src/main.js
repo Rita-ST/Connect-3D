@@ -98,6 +98,7 @@ $('soundBtn').addEventListener('click', () => {
 const PLACES = [
   { name: 'Lumen Plaza', sub: 'Fountain and room entrances', x: 0, z: 10, yaw: Math.PI },
   { name: 'Your home', sub: 'Fireplace, sofa, books', x: 0, z: 33, yaw: Math.PI },
+  { name: 'Blossom Garden', sub: 'For couples: pink blossoms, heart arch, loveseat', x: -60, z: -22, yaw: -2.2 },
   { name: 'Campfire', sub: 'Light it and sit on a log', x: CAMPFIRE.x + 5, z: CAMPFIRE.z - 5, yaw: -0.8 },
   { name: 'Lake shore', sub: 'Ducks, swimming, fireflies', x: 58, z: -28, yaw: 2.3 },
   { name: 'Forest trail', sub: 'Deer, rabbits and foxes', x: 30, z: 100, yaw: -1.2 },
