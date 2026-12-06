@@ -78,7 +78,7 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
   const C = {
     grass1: new THREE.Color('#5f9140'), grass2: new THREE.Color('#8fb456'), dry: new THREE.Color('#b5ad5e'),
     lawn: new THREE.Color('#79a84a'), path: new THREE.Color('#ad8d63'), sand: new THREE.Color('#d9c89c'),
-    bed: new THREE.Color('#7d7056'), rock: new THREE.Color('#857d72'), snow: new THREE.Color('#f4f3ef'),
+    bed: new THREE.Color('#1f5a86'), rock: new THREE.Color('#857d72'), snow: new THREE.Color('#f4f3ef'),
   };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
@@ -109,7 +109,7 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
   // ---- Lake -----------------------------------------------------------------
   const wg = new THREE.RingGeometry(0.01, LAKE.r + 2, 72, 22).rotateX(-Math.PI / 2);
   const water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({
-    color: '#2d6b80', roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.86,
+    color: '#1f86e0', roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.92, envMapIntensity: 0.45, emissive: '#0b3f78', emissiveIntensity: 0.35,
   }));
   water.position.set(LAKE.x, WATER_Y, LAKE.z);
   water.receiveShadow = true;
