@@ -4,6 +4,8 @@ import { buildLife } from './life.js';
 import { makeAvatar, animateAvatar } from './avatar.js';
 import { Sound } from './audio.js';
 import { Hearts, Ripples } from './fx.js';
+import { buildActivities, ITEMS } from './activities.js';
+import { buildVillagers } from './villagers.js';
 import { height, WATER_Y, LAKE, CAMPFIRE, EDGE, labelSprite, clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,7 +33,7 @@ addEventListener('resize', () => {
 });
 
 const sound = new Sound();
-let world, life, hearts, ripples, me;
+let world, life, hearts, ripples, me, acts, villagers;
 const player = {
   pos: new THREE.Vector3(0, 0, 13), vel: new THREE.Vector3(), vy: 0, yaw: Math.PI, speed: 0,
   swimming: false, inside: false, onGround: true, seat: null, headTop: null,
@@ -133,7 +135,7 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (k === ' ') { jumpQueued = true; e.preventDefault(); }
   if (k === 'e' && $('card').hidden) doAct();
-  if (k === 'escape') { closeCard(); $('places').hidden = true; }
+  if (k === 'escape') { closeCard(); closePanel(); $('places').hidden = true; exitPhoto(); }
   if (k.startsWith('arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -214,6 +216,7 @@ function tapToWalk(cx, cy) {
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(world.ground, false)[0];
   if (!hit || hit.distance > 160) return;
+  stopRelax();
   walkTarget = hit.point.clone();
   stuckT = 0;
   marker.position.set(hit.point.x, hit.point.y + 0.06, hit.point.z);
@@ -225,6 +228,7 @@ $('prompt').addEventListener('click', () => doAct());
 // ---- Interactions ---------------------------------------------------------------------
 let current = null;
 function findInteraction() {
+  if (acts.busy()) return acts.findInteraction();
   if (player.seat) return { label: () => 'Stand up', act: standUp };
   let best = null, bd = Infinity;
   for (const it of world.interact) {
@@ -235,9 +239,11 @@ function findInteraction() {
     const a = life.nearestAnimal(player.pos, 2.8);
     if (a) {
       const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
-      if (d < bd) best = { label: () => `Pet the ${a.name}`, act: () => life.pet(a) };
+      if (d < bd) { bd = d; best = { label: () => (a.petName ? `Pet ${a.petName}` : `Pet the ${a.name}`), act: () => life.pet(a) }; }
     }
   }
+  const more = acts.findInteraction();
+  if (more && (more.d < bd || !best)) best = more;
   return best;
 }
 function doAct() { if (current) current.act(); }
@@ -278,7 +284,7 @@ function movePlayer(dt) {
   iz += (held.up ? 1 : 0) - (held.down ? 1 : 0);
   const len = Math.hypot(ix, iz);
   if (len > 1) { ix /= len; iz /= len; }
-  if (len > 0.05) walkTarget = null;
+  if (len > 0.05) { walkTarget = null; stopRelax(); }
   const run = keys.has('shift') || runToggle || Math.hypot(joy.x, joy.y) > 0.95;
   // walking to a clicked spot
   let tx = 0, tz = 0;
@@ -292,6 +298,10 @@ function movePlayer(dt) {
     }
   }
 
+  if (acts.busy()) {
+    if (len > 0.2 || walkTarget || jumpQueued) acts.cancel();
+    else { jumpQueued = false; player.speed = 0; player.vel.set(0, 0, 0); return 'fish'; }
+  }
   if (player.seat) {
     if (len > 0.2 || jumpQueued || walkTarget) standUp();
     else { jumpQueued = false; player.speed = 0; return 'sit'; }
@@ -344,6 +354,7 @@ function updateCamera(dt, t) {
     return;
   }
   const inside = player.inside;
+  if (relax.on && !look) cam.yaw += dt * 0.035;
   const pitchT = inside ? 1.05 : cam.pitch, distT = inside ? 9 : cam.dist;
   cam.curPitch += (pitchT - cam.curPitch) * Math.min(1, dt * 4);
   cam.curDist += (distT - cam.curDist) * Math.min(1, dt * 4);
@@ -364,7 +375,29 @@ function updateCamera(dt, t) {
 function init() {
   hearts = new Hearts(scene);
   ripples = new Ripples(scene, WATER_Y);
-  const hooks = { toast, card: showCard, sit, audio: sound, hearts: (p) => hearts.burst(p) };
+  const hooks = {
+    toast, card: showCard, sit, audio: sound, hearts: (p) => hearts.burst(p),
+    event: (n, a) => acts?.event(n, a), ripple: (x, z) => ripples.add(x, z),
+    openDecor: () => openDecor(), onInventory: () => refreshSide(), onTasks: () => refreshSide(),
+    snapshot: (eye, face) => {
+      const pos = camera.position.clone(), q = camera.quaternion.clone();
+      camera.position.set(eye.x, eye.y, eye.z);
+      camera.lookAt(eye.x + Math.sin(face) * 20, eye.y - 1.2, eye.z + Math.cos(face) * 20);
+      const vis = me.root.visible;
+      me.root.visible = false;
+      renderer.render(scene, camera);
+      const c = document.createElement('canvas');
+      c.width = renderer.domElement.width; c.height = renderer.domElement.height;
+      c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+      me.root.visible = vis;
+      camera.position.copy(pos); camera.quaternion.copy(q);
+      return c;
+    },
+    showPainting: (url, onHang) => {
+      openPanel('Your painting', `<img class="shot" src="${url}" alt="Your painting"><p class="row"><button id="hangBtn">Hang it in my home</button><a class="save" href="${url}" download="lumen-painting.jpg">Save image</a></p>`);
+      $('hangBtn').addEventListener('click', () => { onHang(); closePanel(); });
+    },
+  };
   world = buildWorld(scene, renderer, { mobile, hooks });
   life = buildLife(scene, world, { mobile, hooks });
   me = makeAvatar({ shirt: '#e07a5f', pants: '#3d405b', hair: '#3b2a20' });
@@ -373,6 +406,9 @@ function init() {
   me.root.add(tag);
   scene.add(me.root);
   player.headTop = me.headTop;
+  acts = buildActivities({ scene, world, hooks, player, avatar: me, mobile });
+  villagers = buildVillagers(scene, world);
+  refreshSide();
   marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.9, depthWrite: false }));
   marker.visible = false;
@@ -383,9 +419,9 @@ function init() {
     b.disabled = false;
     b.addEventListener('click', () => begin(b.dataset.mode));
   });
-  $('loadNote').textContent = 'First prototype. You are alone for now: the people you see are demo visitors.';
+  $('loadNote').textContent = 'Prototype. The people you meet are villagers run by the game, not real players. Your progress is saved in this browser.';
   renderer.setAnimationLoop(loop);
-  window.__lumen = { player, cam, setMode: (m) => setMode(m), begin: (m) => begin(m) };
+  window.__lumen = { player, cam, setMode: (m) => setMode(m), begin: (m) => begin(m), acts, life, startRelax, openPanel: (k) => (k === 'bag' ? openBag() : k === 'today' ? openToday() : openDecor()) };
 }
 
 function begin(m) {
@@ -395,7 +431,7 @@ function begin(m) {
   setMode(m);
   $('start').classList.add('gone');
   $('hud').hidden = false;
-  setTimeout(() => toast('Welcome to Lumen. Try Places, light the campfire, or walk into your home.'), 600);
+  setTimeout(() => toast('Welcome to Lumen. Open Today for 3 calm tasks, or press Relax and just watch.'), 600);
 }
 
 const clock = new THREE.Clock();
@@ -403,13 +439,17 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   let state = 'idle';
-  if (started && $('card').hidden) state = movePlayer(dt);
+  if (started) relaxStep(dt);
+  if (started && $('card').hidden && $('panel').hidden) state = movePlayer(dt);
   else player.speed = 0;
+  if (state === 'fish' && !acts.fishing()) state = 'idle';
   me.root.position.copy(player.pos);
   me.root.rotation.y = player.yaw;
   animateAvatar(me, dt, t, state, player.speed);
   world.update(t, dt, player.pos);
   life.update(t, dt, player);
+  villagers.update(t, dt, mode);
+  acts.update(t, dt, { seat: player.seat, campfireLit: world.campfire.isLit(), mode });
   hearts.update(dt);
   if (marker.visible) {
     marker.userData.t += dt;
@@ -425,8 +465,9 @@ function loop() {
   if (started) {
     current = findInteraction();
     const pr = $('prompt');
-    if (current && $('card').hidden) {
+    if (current && $('card').hidden && $('panel').hidden && !document.body.classList.contains('photo-mode')) {
       $('promptText').textContent = current.label();
+      pr.classList.toggle('urgent', !!current.urgent);
       pr.hidden = false;
     } else pr.hidden = true;
     const dc = Math.hypot(player.pos.x - CAMPFIRE.x, player.pos.z - CAMPFIRE.z);
@@ -435,6 +476,155 @@ function loop() {
     sound.setAmbience(fire, clamp(1 - (dl - LAKE.r * 0.7) / 25, 0, 1));
   }
   renderer.render(scene, camera);
+}
+
+// ---- Panels: Today, Bag, Decorate ------------------------------------------------------
+function openPanel(title, html) {
+  $('panelTitle').textContent = title;
+  $('panelBody').innerHTML = html;
+  $('panel').hidden = false;
+  $('panelClose').focus();
+}
+function closePanel() { $('panel').hidden = true; }
+$('panelClose').addEventListener('click', closePanel);
+$('panel').addEventListener('click', (e) => {
+  if (e.target.id === 'panel') closePanel();
+  const b = e.target.closest('[data-craft]');
+  if (b && acts.craft(b.dataset.craft)) openDecor();
+});
+const dot = (c) => `<span class="dot" style="background:${c}"></span>`;
+function openBag() {
+  const rows = Object.entries(ITEMS).map(([k, it]) => `<li>${dot(it.color)}<span>${it.name}</span><b>${acts.inv[k]}</b></li>`).join('');
+  openPanel('Your bag', `<ul class="bag">${rows}</ul><p class="sub">Pick flowers in meadows, shells on the lake shore and wood in the forest. Fish at the lake and grow food in the garden beside your home. Turn it all into decorations with the chest inside your home.</p>`);
+}
+function openToday() {
+  const s = acts.taskSummary();
+  const rows = s.list.map((t) => {
+    const done = t.have >= t.n;
+    return `<li class="${done ? 'done' : ''}"><span class="check">${done ? '&#10003;' : ''}</span><span>${t.text}</span><b>${Math.min(t.have, t.n)}/${t.n}</b></li>`;
+  }).join('');
+  openPanel('Today', `<ul class="tasks">${rows}</ul><p class="sub">Stars earned: ${s.stars}. Three new calm tasks every day.</p>`);
+}
+function openDecor() {
+  const rows = acts.recipes().map((r) => {
+    const cost = Object.entries(r.cost).map(([k, n]) => `${n} ${n === 1 ? ITEMS[k].one : ITEMS[k].name.toLowerCase()}`).join(' + ');
+    const btn = r.done ? '<span class="placed">Placed</span>' : `<button data-craft="${r.id}" ${r.can ? '' : 'disabled'}>Make</button>`;
+    return `<li><span><b>${r.name}</b><small>${cost}</small></span>${btn}</li>`;
+  }).join('');
+  openPanel('Decorate your home', `<ul class="recipes">${rows}</ul><p class="sub">Each decoration appears in your home right away.</p>`);
+}
+function refreshSide() {
+  if (!acts) return;
+  const s = acts.taskSummary();
+  $('todayCount').textContent = `${s.done}/3`;
+}
+$('todayBtn').addEventListener('click', openToday);
+$('bagBtn').addEventListener('click', openBag);
+
+// ---- Photo mode ------------------------------------------------------------------------
+function enterPhoto() { stopRelax(); document.body.classList.add('photo-mode'); }
+function exitPhoto() { document.body.classList.remove('photo-mode'); }
+$('photoBtn').addEventListener('click', enterPhoto);
+$('photoExit').addEventListener('click', exitPhoto);
+$('photoTake').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
+  $('flash').classList.remove('go');
+  void $('flash').offsetWidth;
+  $('flash').classList.add('go');
+  acts.event('photo');
+  exitPhoto();
+  openPanel('Your photo', `<img class="shot" src="${url}" alt="Photo from Lumen"><p><a class="save" href="${url}" download="lumen-photo.jpg">Save photo</a></p>`);
+});
+
+// ---- Relax mode: your character does things on its own -------------------------------
+const relax = { on: false, goal: null, phase: 'idle', wait: 0, detour: null, stuck: 0, pullIn: 0, last: '' };
+function stopRelax() {
+  if (!relax.on) return;
+  relax.on = false;
+  relax.goal = null;
+  walkTarget = null;
+  if (acts.busy()) acts.cancel();
+  $('relaxBtn').setAttribute('aria-pressed', 'false');
+  $('relaxLabel').textContent = 'Relax';
+}
+function startRelax() {
+  if (relax.on) return stopRelax();
+  relax.on = true;
+  relax.phase = 'pick';
+  $('relaxBtn').setAttribute('aria-pressed', 'true');
+  $('relaxLabel').textContent = 'Stop';
+  toast('Relax mode: your character wanders, sits, fishes and pets animals by itself. Move to take over.');
+}
+$('relaxBtn').addEventListener('click', startRelax);
+function pickGoal() {
+  const seats = world.interact.filter((it) => it.r > 0 && /^Sit/.test(it.label()));
+  const opts = [];
+  seats.forEach((it) => opts.push({ kind: 'sit', x: it.x, z: it.z, it, name: it.label() }));
+  opts.push({ kind: 'fish', x: acts.fishSpot.x, z: acts.fishSpot.z, name: 'fish' });
+  [[30, 100], [-30, 92], [40, 60], [-48, 62], [60, -10]].forEach(([x, z]) => opts.push({ kind: 'wander', x, z, name: 'wander' + x }));
+  const a = life.nearestAnimal(player.pos, 45);
+  if (a && a.kind !== 'duck') opts.push({ kind: 'animal', a, x: a.pos.x, z: a.pos.z, name: 'animal' });
+  // prefer somewhere not too far, and not the same as last time
+  const near = opts.filter((o) => o.name !== relax.last && Math.hypot(o.x - player.pos.x, o.z - player.pos.z) < 110);
+  const g = near[Math.floor(Math.random() * near.length)] || opts[0];
+  relax.last = g.name;
+  relax.goal = g;
+  relax.phase = 'go';
+  relax.detour = null;
+  relax.stuck = 0;
+}
+function relaxStep(dt) {
+  if (!relax.on) return;
+  if (relax.phase === 'pick') pickGoal();
+  const g = relax.goal;
+  if (relax.phase === 'go') {
+    if (g.kind === 'animal') { g.x = g.a.pos.x; g.z = g.a.pos.z; }
+    const d = Math.hypot(g.x - player.pos.x, g.z - player.pos.z);
+    const reach = g.kind === 'sit' ? 1.0 : g.kind === 'animal' ? 2.2 : 1.4;
+    if (d < reach) { arrive(g); return; }
+    const tgt = relax.detour || g;
+    if (relax.detour && Math.hypot(tgt.x - player.pos.x, tgt.z - player.pos.z) < 1) relax.detour = null;
+    if (!walkTarget) {
+      relax.stuck++;
+      if (relax.stuck > 1) {
+        const side = Math.random() < 0.5 ? 1 : -1, dx = g.x - player.pos.x, dz = g.z - player.pos.z, dd = Math.hypot(dx, dz) || 1;
+        relax.detour = { x: player.pos.x - (dz / dd) * 5 * side - (dx / dd) * 2, z: player.pos.z + (dx / dd) * 5 * side - (dz / dd) * 2 };
+      }
+      if (relax.stuck > 8) { relax.phase = 'pick'; return; }
+    }
+    walkTarget = new THREE.Vector3((relax.detour || g).x, 0, (relax.detour || g).z);
+    if (player.speed > 1) relax.stuck = Math.max(0, relax.stuck - dt);
+  } else if (relax.phase === 'stay') {
+    relax.wait -= dt;
+    if (acts.biting()) { relax.pullIn -= dt; if (relax.pullIn <= 0) { acts.pull(); relax.pullIn = 0.3 + Math.random() * 0.5; } }
+    else relax.pullIn = 0.3 + Math.random() * 0.5;
+    if (relax.wait <= 0) {
+      if (acts.busy()) acts.cancel();
+      if (player.seat) standUp();
+      relax.phase = 'pick';
+    }
+  }
+}
+function arrive(g) {
+  walkTarget = null;
+  relax.phase = 'stay';
+  if (g.kind === 'sit') {
+    if (Math.hypot(g.x - CAMPFIRE.x, g.z - CAMPFIRE.z) < 6) world.campfire.light();
+    g.it.act();
+    relax.wait = 25 + Math.random() * 20;
+  } else if (g.kind === 'fish') {
+    if (!acts.tryFish()) {
+      // step a little closer to the water and try again
+      g.x += (LAKE.x - g.x) * 0.08; g.z += (LAKE.z - g.z) * 0.08;
+      relax.phase = 'go';
+      return;
+    }
+    relax.wait = 30 + Math.random() * 20;
+  } else if (g.kind === 'animal') {
+    life.pet(g.a);
+    relax.wait = 6;
+  } else relax.wait = 5 + Math.random() * 5;
 }
 
 requestAnimationFrame(() => setTimeout(init, 30));

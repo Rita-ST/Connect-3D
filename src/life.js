@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { height, WATER_Y, LAKE, CAMPFIRE, TOWN_R, rng, glowTexture, labelSprite } from './util.js';
-import { makeAvatar, animateAvatar } from './avatar.js';
+import { height, WATER_Y, LAKE, CAMPFIRE, TOWN_R, rng, glowTexture, labelSprite, store } from './util.js';
 
 const m = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
 const shadow = (g) => g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -279,27 +278,25 @@ export function buildLife(scene, world, { mobile = false, hooks }) {
     (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * c.y + t * t * b.y,
     (1 - t) * (1 - t) * a.z + 2 * (1 - t) * t * c.z + t * t * b.z);
 
-  // ---- Demo visitors (clearly labelled: they are not real people) --------------
-  const npcs = [];
-  const npc = (colors, pos, face, mode) => {
-    const a = makeAvatar(colors);
-    const tag = labelSprite('Demo visitor', 0.8);
-    tag.position.y = 2.6;
-    a.root.add(tag);
-    a.root.position.copy(pos);
-    a.root.rotation.y = face;
-    a.mode = mode;
-    scene.add(a.root);
-    npcs.push(a);
-    return a;
+  // ---- Friends: pet an animal 3 times and it follows you ------------------------
+  const NAMES = ['Maple', 'Hazel', 'Pip', 'Clover', 'Willow', 'Biscuit', 'Juniper', 'Pebble', 'Fern', 'Mochi', 'Sunny', 'Olive'];
+  const TAG_Y = { deer: 2.35, rabbit: 0.85, fox: 1.0, duck: 0.75 };
+  const saved = store.get('friends', {});
+  const makeFriend = (a, name, quiet) => {
+    a.friend = true;
+    a.follow = true;
+    a.petName = name;
+    a.tag = labelSprite(name, 0.7);
+    a.tag.position.y = TAG_Y[a.kind];
+    a.g.add(a.tag);
+    if (!quiet) {
+      const all = store.get('friends', {});
+      all[animals.indexOf(a)] = name;
+      store.set('friends', all);
+    }
   };
-  const cy = height(CAMPFIRE.x, CAMPFIRE.z);
-  const seatA = 0.4 + Math.PI / 2;
-  const sx = CAMPFIRE.x + Math.cos(seatA) * 3.3, sz = CAMPFIRE.z + Math.sin(seatA) * 3.3;
-  const sitter = npc({ shirt: '#6a8caf', pants: '#40362e', hair: '#6b3e26', skin: '#c98e65' }, new THREE.Vector3(sx, cy + 0.62 - 0.8, sz), Math.atan2(CAMPFIRE.x - sx, CAMPFIRE.z - sz), 'sit');
-  const walker = npc({ shirt: '#e2b04a', pants: '#2f3e46', hair: '#1f1a17', skin: '#8d5a3b' }, new THREE.Vector3(14, 0, -4), 0, 'walk');
-  npc({ shirt: '#b56576', pants: '#355070', hair: '#d9b26f', skin: '#f3d1b5' }, new THREE.Vector3(56, height(56, -26), -26), 2.3, 'idle');
-  void sitter;
+  Object.entries(saved).forEach(([i, name]) => { if (animals[+i]) makeFriend(animals[+i], name, true); });
+  const friendCount = () => animals.filter((a) => a.friend).length;
 
   let mode = 'calm';
   function setMode(m) {
@@ -319,14 +316,29 @@ export function buildLife(scene, world, { mobile = false, hooks }) {
   function pet(a) {
     a.happy = 1.2;
     hooks.hearts(a.g.position.clone().add(new THREE.Vector3(0, a.kind === 'deer' ? 2 : 0.8, 0)));
+    hooks.audio?.pop();
+    hooks.event?.('pet');
+    if (a.friend) {
+      a.follow = !a.follow;
+      hooks.toast(a.follow ? `${a.petName} follows you again.` : `${a.petName} will wait here. Pet again to call them.`);
+      return;
+    }
+    a.pets = (a.pets || 0) + 1;
+    if (a.pets >= 3) {
+      const used = new Set(animals.map((x) => x.petName));
+      const name = NAMES.find((n) => !used.has(n)) || 'Buddy';
+      makeFriend(a, name);
+      hooks.toast(`${name} the ${a.kind} is now your friend and will follow you.`);
+      hooks.event?.('friend');
+      return;
+    }
     const lines = {
       deer: 'The deer leans in and lets you stroke its neck.',
       rabbit: 'The rabbit twitches its nose and stays close.',
-      fox: 'The fox wags its tail. A new friend.',
+      fox: 'The fox wags its tail.',
       duck: 'The duck quacks happily.',
     };
-    hooks.toast(lines[a.kind]);
-    hooks.audio?.pop();
+    hooks.toast(`${lines[a.kind]} (${a.pets}/3 to become friends)`);
   }
 
   function update(t, dt, player) {
@@ -335,15 +347,27 @@ export function buildLife(scene, world, { mobile = false, hooks }) {
       const dx = player.pos.x - a.pos.x, dz = player.pos.z - a.pos.z;
       const dp = Math.hypot(dx, dz);
       a.timer -= dt;
-      const curious = a.kind !== 'duck' && dp < 11 && player.speed < 4.5 && !player.swimming && !player.inside;
-      const shy = dp < 6 && player.speed > 6;
+      const following = a.friend && a.follow;
+      if (following) {
+        // walk to a spot behind the player; wait at the door when the player is home
+        const slot = animals.filter((x) => x.friend && x.follow).indexOf(a);
+        const back = 1.8 + (slot % 3) * 1.1, side = ((slot % 2) * 2 - 1) * (0.8 + Math.floor(slot / 2) * 0.6);
+        const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+        let tx = player.pos.x - fx * back + fz * side, tz = player.pos.z - fz * back - fx * side;
+        if (player.inside) { tx = side * 1.2; tz = 27.4 - slot * 0.5; }
+        if (Math.hypot(tx - a.pos.x, tz - a.pos.z) > 45 && a.kind !== 'duck') { a.pos.x = tx; a.pos.z = tz; }
+        a.target = { x: tx, z: tz };
+        a.timer = 0.5;
+      }
+      const curious = !following && a.kind !== 'duck' && dp < 11 && player.speed < 4.5 && !player.swimming && !player.inside;
+      const shy = !a.friend && dp < 6 && player.speed > 6;
       if (shy) {
         a.target = { x: a.pos.x - (dx / dp) * 6, z: a.pos.z - (dz / dp) * 6 };
         a.timer = 2;
       } else if (curious) {
         a.target = dp > a.stop ? { x: player.pos.x - (dx / dp) * a.stop, z: player.pos.z - (dz / dp) * a.stop } : null;
         a.timer = 1.5;
-      } else if (a.timer <= 0) {
+      } else if (!following && a.timer <= 0) {
         if (R() < 0.4) a.target = null;
         else {
           const ang = R() * Math.PI * 2, rr = R() * a.home.r;
@@ -360,14 +384,14 @@ export function buildLife(scene, world, { mobile = false, hooks }) {
           let diff = want - a.heading;
           diff = Math.atan2(Math.sin(diff), Math.cos(diff));
           a.heading += diff * Math.min(1, dt * 4);
-          const sp = a.speed * (shy ? 2.2 : 1) * dt;
+          const sp = a.speed * (shy ? 2.2 : following ? Math.min(4, 1 + d / 3) : 1) * dt;
           const nx = a.pos.x + Math.sin(a.heading) * sp, nz = a.pos.z + Math.cos(a.heading) * sp;
           const ny = height(nx, nz);
           const ok = a.kind === 'duck'
             ? Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r * 0.6
-            : ny > WATER_Y + 0.3 && Math.hypot(nx, nz) > (a.kind === 'rabbit' ? 22 : 34) && Math.hypot(nx - CAMPFIRE.x, nz - CAMPFIRE.z) > 2.2;
-          if (ok) { a.pos.x = nx; a.pos.z = nz; a.moving = true; } else { a.target = null; a.timer = 0.5; }
-        } else a.target = null;
+            : ny > WATER_Y + 0.3 && (following || Math.hypot(nx, nz) > (a.kind === 'rabbit' ? 22 : 34)) && Math.hypot(nx - CAMPFIRE.x, nz - CAMPFIRE.z) > 2.2;
+          if (ok) { a.pos.x = nx; a.pos.z = nz; a.moving = true; } else if (!following) { a.target = null; a.timer = 0.5; }
+        } else if (!following) a.target = null;
       }
       if (!a.moving && dp < 9 && a.kind !== 'duck') {
         // look at the player
@@ -413,17 +437,6 @@ export function buildLife(scene, world, { mobile = false, hooks }) {
       ffMat.opacity = 0.65 + 0.35 * Math.sin(t * 2.3);
     }
 
-    // demo visitors
-    for (const n of npcs) {
-      if (n.mode === 'walk') {
-        const ang = t * 0.12;
-        const x = Math.cos(ang) * 14, z = -4 + Math.sin(ang) * 14;
-        n.root.position.set(x, 0, z);
-        n.root.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
-        animateAvatar(n, dt, t, 'walk', 1.7);
-      } else animateAvatar(n, dt, t, n.mode, 0);
-    }
-    void walker;
 
     // robin
     rb.cooldown -= dt;
@@ -468,5 +481,5 @@ export function buildLife(scene, world, { mobile = false, hooks }) {
     }
   }
 
-  return { update, setMode, nearestAnimal, pet };
+  return { update, setMode, nearestAnimal, pet, friendCount };
 }

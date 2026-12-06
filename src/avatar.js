@@ -97,6 +97,29 @@ export function animateAvatar(a, dt, t, state, speed = 0) {
     legX = [-0.5, 0.3];
     armX = [-0.9, -0.9];
     armZ = 0.5;
+  } else if (state === 'fish') {
+    armX = [-0.35, -0.95 + Math.sin(t * 1.3) * 0.04];
+    bob = Math.sin(t * 1.8) * 0.01;
+  } else if (state === 'fishsit') {
+    legX = [-1.45, -1.45];
+    armX = [-0.35, -0.95 + Math.sin(t * 1.3) * 0.04];
+  } else if (state === 'work') {
+    const s = Math.sin(t * 3);
+    tilt = 0.35 + s * 0.08;
+    armX = [-0.9 - s * 0.35, -0.9 - s * 0.35];
+  } else if (state === 'read') {
+    legX = [-1.45, -1.45];
+    armX = [-1.1, -1.1];
+    armZ = 0.25;
+  } else if (state === 'strum') {
+    armX = [-1.0, -0.6 + Math.sin(t * 9) * 0.15];
+    bob = Math.abs(Math.sin(t * 2.2)) * 0.03;
+  } else if (state === 'dance') {
+    const s = Math.sin(t * 6);
+    armX = [-2.6 + s * 0.4, -2.6 - s * 0.4];
+    armZ = 0.4;
+    bob = Math.abs(s) * 0.12;
+    legX = [s * 0.25, -s * 0.25];
   } else {
     bob = Math.sin(t * 1.8) * 0.012;
     armX = [Math.sin(t * 1.8) * 0.04, -Math.sin(t * 1.8) * 0.04];

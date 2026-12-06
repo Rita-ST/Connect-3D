@@ -70,7 +70,7 @@
   .seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
   .pill { border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 18px; }
   .pill.icon { width: 46px; padding: 0; display: grid; place-items: center; }
-  #places { position: fixed; top: 72px; right: 14px; width: 250px; padding: 8px; display: grid; gap: 2px; }
+  #places { position: fixed; z-index: 3; top: 72px; right: 14px; width: 250px; padding: 8px; display: grid; gap: 2px; }
   #places[hidden] { display: none; }
   #places button { text-align: left; border: 0; background: transparent; padding: 11px 12px; border-radius: 12px; min-height: 44px; }
   #places button:hover, #places button:focus-visible { background: rgba(255, 236, 210, 0.12); }
@@ -98,6 +98,42 @@
   #nav .word { width: auto; padding: 0 16px; border-radius: 26px; font-weight: 800; font-size: 14px; }
   #nav .sep { width: 1px; height: 30px; background: rgba(255, 240, 220, 0.3); }
   #marker { display: none; }
+  #prompt.urgent { background: var(--accent); color: var(--accent-ink); animation: pulse 0.5s ease-in-out infinite alternate; }
+  @keyframes pulse { to { transform: translateX(-50%) scale(1.06); } }
+  #side { position: fixed; right: 14px; top: 74px; display: grid; gap: 8px; justify-items: end; }
+  #side .pill { display: inline-flex; align-items: center; gap: 8px; }
+  #side .pill b { background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 1px 7px; font-size: 13px; }
+  #side .pill[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+  #photobar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: none; gap: 8px; padding: 8px; border-radius: 30px; }
+  #photobar button { min-height: 48px; padding: 0 22px; border-radius: 24px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+  #photobar button.ghost { background: rgba(255, 250, 242, 0.2); color: var(--ink); }
+  body.photo-mode #photobar { display: flex; }
+  body.photo-mode #hud > :not(#photobar):not(#flash) { display: none !important; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash 0.5s ease-out; }
+  @keyframes flash { from { opacity: 0.85; } to { opacity: 0; } }
+  #panel { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(20, 10, 4, 0.35); z-index: 5; }
+  #panel[hidden] { display: none; }
+  #panel .box { width: min(460px, 100%); max-height: 86vh; overflow: auto; padding: 20px 22px; }
+  .phead { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .phead h2 { margin: 0; font: 600 28px/1.1 Fraunces, Georgia, serif; color: var(--accent); }
+  .phead button { min-height: 40px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: transparent; font-weight: 700; }
+  #panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  #panel li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 250, 242, 0.08); }
+  #panel li > span:not(.dot):not(.check) { flex: 1; }
+  #panel li small { display: block; opacity: 0.75; font-size: 13px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .check { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; flex: none; font-weight: 800; }
+  .tasks li.done .check { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .tasks li.done > span:not(.check) { opacity: 0.7; }
+  .recipes button { min-height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+  .recipes button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .placed { font-weight: 800; color: var(--accent); }
+  .sub { font-size: 14px; opacity: 0.8; margin: 12px 0 0; }
+  .shot { width: 100%; border-radius: 12px; display: block; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  #hangBtn { min-height: 44px; margin-top: 10px; padding: 0 18px; border-radius: 14px; border: 0; background: rgba(255, 250, 242, 0.2); color: var(--ink); font-weight: 800; }
+  .save { display: inline-block; margin-top: 10px; padding: 10px 18px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
   #joy { position: fixed; left: 0; bottom: 0; width: 45vw; height: 55vh; display: none; }
   #knobBase { position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255, 240, 220, 0.4); background: rgba(30, 20, 12, 0.25); display: none; pointer-events: none; }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 240, 220, 0.75); }
@@ -123,6 +159,10 @@
     #nav button { width: 48px; height: 48px; }
     #nav .word { padding: 0 12px; font-size: 13px; }
     #prompt { bottom: 84px; }
+    #side { top: 112px; right: 10px; gap: 6px; }
+    #side .pill span { display: none; }
+    #side .pill { width: 44px; min-height: 44px; padding: 0; justify-content: center; position: relative; }
+    #side .pill b { position: absolute; top: -6px; right: -8px; font-size: 11px; }
   }
 </style>
 <div id="hud" hidden>
@@ -137,9 +177,26 @@
     <button class="pill icon" id="soundBtn" aria-label="Sound on" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
   </div>
   <div id="places" class="glass" hidden></div>
+  <div id="side">
+    <button class="pill" id="todayBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4M12 8a4 4 0 100 8 4 4 0 000-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Today</span><b id="todayCount">0/3</b></button>
+    <button class="pill" id="bagBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 016 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bag</span></button>
+    <button class="pill" id="photoBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4V8zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Photo</span></button>
+    <button class="pill" id="relaxBtn" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14zM5 19l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="relaxLabel">Relax</span></button>
+  </div>
+  <div id="photobar" class="glass">
+    <button id="photoTake">Take photo</button>
+    <button id="photoExit" class="ghost">Done</button>
+  </div>
+  <div id="flash"></div>
+  <div id="panel" hidden>
+    <div class="box glass" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+      <div class="phead"><h2 id="panelTitle"></h2><button id="panelClose" aria-label="Close">Close</button></div>
+      <div id="panelBody"></div>
+    </div>
+  </div>
   <div id="toasts" aria-live="polite"></div>
   <button id="prompt" class="glass" hidden><kbd>E</kbd><span id="promptText"></span></button>
-  <div id="hint" class="glass">WASD walk · click the ground to walk there · drag to look · Shift run · Space jump · E interact</div>
+  <div id="hint" class="glass">WASD walk · click the ground to walk there · drag to look · Shift run · Space jump · E interact · Relax lets your character play by itself</div>
   <div id="joy"></div>
   <div id="knobBase"><div id="knob"></div></div>
   <div id="nav" aria-label="Movement controls">
