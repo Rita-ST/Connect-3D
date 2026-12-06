@@ -13,7 +13,11 @@ This is the **first prototype**: one player, running in the browser on laptop an
 - **Blossom Garden** (for couples): pink cherry trees, a glowing heart arch, falling petals and a loveseat for two.
 - **Nature**: hills, forests in autumn colours, a lake you can swim in, a campfire you can light and sit at.
 - **Friendly animals**: deer, rabbits, foxes and ducks. They come closer when you're calm and you can pet them. Stand still and a robin may land on your head.
-- **Demo visitors**: three labelled characters so the world doesn't feel empty. They are not real people.
+- **Villagers** run by the game (not real players): Ada the farmer tends her field, Lily waters the Blossom Garden, Tom fishes at the lake, Mia and Leo stroll the plaza, Noor reads on a bench, Sam rests by the campfire and Kai plays music (and dances in Energy mode).
+- **Things to do**: pet an animal 3 times and it becomes your friend and follows you; collect flowers, shells and wood; fish at the lake; grow pumpkins, carrots and sunflowers beside your home; turn what you collect into decorations (chest inside your home); paint the view at an easel and hang it at home; take photos.
+- **Today**: three new calm tasks every day, with stars for finishing them.
+- **Relax mode**: your character wanders, sits, fishes and pets animals by itself while you watch. Move to take over.
+- Progress is saved in your browser.
 
 ## Controls
 

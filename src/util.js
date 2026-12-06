@@ -187,3 +187,13 @@ export function labelSprite(text, scale = 1) {
 export function mat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts });
 }
+
+// Small saved-progress helper (this browser only)
+export const store = {
+  get(k, d) {
+    try { const v = localStorage.getItem('lumen-' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; }
+  },
+  set(k, v) {
+    try { localStorage.setItem('lumen-' + k, JSON.stringify(v)); } catch (e) { /* storage blocked */ }
+  },
+};
