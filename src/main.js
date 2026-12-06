@@ -88,7 +88,11 @@ function setMode(m) {
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('soundBtn').addEventListener('click', () => {
   const muted = sound.toggleMute();
-  $('soundBtn').textContent = muted ? 'Sound off' : 'Sound on';
+  const b = $('soundBtn');
+  b.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  b.setAttribute('aria-pressed', String(!muted));
+  b.querySelectorAll('path')[1].style.display = muted ? 'none' : '';
+  b.style.opacity = muted ? '0.6' : '1';
 });
 
 const PLACES = [
@@ -134,9 +138,11 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 const canvas = renderer.domElement;
+let tap = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (!started) return;
   $('places').hidden = true;
+  tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
   if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && joy.id === null) {
     joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0;
     const kb = $('knobBase');
@@ -161,6 +167,10 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 const endPointer = (e) => {
+  if (tap && tap.id === e.pointerId && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 450) {
+    tapToWalk(e.clientX, e.clientY);
+  }
+  if (tap && tap.id === e.pointerId) tap = null;
   if (e.pointerId === joy.id) {
     joy.id = null; joy.x = joy.y = 0;
     $('knobBase').style.display = 'none';
@@ -172,6 +182,43 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => { cam.dist = clamp(cam.dist + e.deltaY * 0.01, 3, 18); e.preventDefault(); }, { passive: false });
 $('jumpBtn').addEventListener('click', () => { jumpQueued = true; });
+
+// See-through control bar: hold an arrow to walk, tap Run to toggle running
+const held = { left: false, up: false, down: false, right: false };
+let runToggle = false;
+document.querySelectorAll('#nav [data-dir]').forEach((b) => {
+  const set = (on) => { held[b.dataset.dir] = on; b.classList.toggle('held', on); };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); set(true); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => b.addEventListener(ev, () => set(false)));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+$('runBtn').addEventListener('click', () => {
+  runToggle = !runToggle;
+  $('runBtn').setAttribute('aria-pressed', String(runToggle));
+});
+const setNav = (on) => {
+  document.body.classList.toggle('nav-off', !on);
+  $('navBtn').setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem('lumen-nav', on ? '1' : '0'); } catch (e) { /* storage may be blocked */ }
+};
+$('navBtn').addEventListener('click', () => setNav(document.body.classList.contains('nav-off')));
+try { if (localStorage.getItem('lumen-nav') === '0') setNav(false); } catch (e) { /* ignore */ }
+
+// Click or tap the ground to walk there
+let walkTarget = null, stuckT = 0;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let marker = null;
+function tapToWalk(cx, cy) {
+  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(world.ground, false)[0];
+  if (!hit || hit.distance > 160) return;
+  walkTarget = hit.point.clone();
+  stuckT = 0;
+  marker.position.set(hit.point.x, hit.point.y + 0.06, hit.point.z);
+  marker.visible = true;
+  marker.userData.t = 0;
+}
 $('prompt').addEventListener('click', () => doAct());
 
 // ---- Interactions ---------------------------------------------------------------------
@@ -226,16 +273,30 @@ function movePlayer(dt) {
   if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
   if (keys.has('d') || keys.has('arrowright')) ix += 1;
   ix += joy.x; iz -= joy.y;
+  ix += (held.right ? 1 : 0) - (held.left ? 1 : 0);
+  iz += (held.up ? 1 : 0) - (held.down ? 1 : 0);
   const len = Math.hypot(ix, iz);
   if (len > 1) { ix /= len; iz /= len; }
-  const run = keys.has('shift') || Math.hypot(joy.x, joy.y) > 0.95;
+  if (len > 0.05) walkTarget = null;
+  const run = keys.has('shift') || runToggle || Math.hypot(joy.x, joy.y) > 0.95;
+  // walking to a clicked spot
+  let tx = 0, tz = 0;
+  if (walkTarget) {
+    const dx = walkTarget.x - player.pos.x, dz = walkTarget.z - player.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.5) walkTarget = null;
+    else {
+      tx = dx / d; tz = dz / d;
+      if (player.speed < 0.3) stuckT += dt; else stuckT = 0;
+      if (stuckT > 0.8) walkTarget = null;
+    }
+  }
 
   if (player.seat) {
-    if (len > 0.2 || jumpQueued) standUp();
+    if (len > 0.2 || jumpQueued || walkTarget) standUp();
     else { jumpQueued = false; player.speed = 0; return 'sit'; }
   }
   const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
-  const mx = fx * iz + rx * ix, mz = fz * iz + rz * ix;
+  const mx = fx * iz + rx * ix + tx, mz = fz * iz + rz * ix + tz;
   const maxSp = player.swimming ? 2.6 : run ? 8 : 4.2;
   const k = Math.min(1, dt * 9);
   player.vel.x += (mx * maxSp - player.vel.x) * k;
@@ -311,6 +372,10 @@ function init() {
   me.root.add(tag);
   scene.add(me.root);
   player.headTop = me.headTop;
+  marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.9, depthWrite: false }));
+  marker.visible = false;
+  scene.add(marker);
   world.setMode('calm');
   life.setMode('calm');
   document.querySelectorAll('.choice').forEach((b) => {
@@ -345,6 +410,14 @@ function loop() {
   world.update(t, dt, player.pos);
   life.update(t, dt, player);
   hearts.update(dt);
+  if (marker.visible) {
+    marker.userData.t += dt;
+    const pulse = 1 + Math.sin(marker.userData.t * 6) * 0.12;
+    marker.scale.setScalar(pulse);
+    if (!walkTarget) marker.material.opacity -= dt * 3;
+    else marker.material.opacity = 0.9;
+    if (marker.material.opacity <= 0) { marker.visible = false; marker.material.opacity = 0.9; }
+  }
   ripples.update(dt);
   updateCamera(dt, t);
 

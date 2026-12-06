@@ -803,6 +803,7 @@ export function buildWorld(scene, renderer, { mobile = false, hooks }) {
 
   return {
     colliders, interact, trees, update, setMode, insideHome,
+    ground: [terrain, plaza, walk, floor, water],
     campfire: { pos: new THREE.Vector3(CAMPFIRE.x, cy, CAMPFIRE.z), isLit: () => campFire.on },
     hearthPos: new THREE.Vector3(HX, 0.5, HZ + fpz),
   };

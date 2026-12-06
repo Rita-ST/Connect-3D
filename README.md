@@ -22,6 +22,9 @@ This is the **first prototype**: one player, running in the browser on laptop an
 | Drag: look around, scroll: zoom | Drag right side: look |
 | Shift: run, Space: jump | Jump button |
 | E: interact (sit, light fire, pet) | Tap the prompt |
+| Click the ground: walk there | Tap the ground: walk there |
+
+**Mouse only or phone:** the see-through control bar at the bottom has arrows (hold to walk), Run and Jump. Hide or show it with the **Controls** button at the top.
 
 All sound is generated live in the browser (Web Audio), so there are no audio files.
 
